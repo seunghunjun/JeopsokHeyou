@@ -281,7 +281,6 @@
   "Port forwarding {rule}": "ポート転送 {rule}",
   "Port forwarding {rule} failed: {error}": "ポート転送 {rule} に失敗: {error}",
   "Port forwarding: imported {n} MobaSSHTunnel tunnels (Tools → Port forwarding).": "ポート転送: MobaSSHTunnel のトンネルを {n} 件読み込みました (ツール → ポート転送)。",
-  "Port forwarding…": "ポート転送…",
   "PPK keys cannot be read directly.\nConvert it with PuTTYgen → Conversions → Export OpenSSH key.": "PPK 鍵は直接読み込めません。\nPuTTYgen → Conversions → Export OpenSSH key で変換してください。",
   "Previous match (older) — Enter": "前の結果(上) — Enter",
   "Previous tab": "前のタブ",
@@ -634,5 +633,8 @@
   "Focus mode — {key} shows the menus and tabs again": "集中モード — {key} でメニューとタブを再表示します",
   "Leave focus mode": "集中モードを終了",
   "Other connections": "その他の接続",
-  "Focus mode works on terminals": "集中モードはターミナルで使えます"
+  "Focus mode works on terminals": "集中モードはターミナルで使えます",
+  "Back to {name}": "{name} に戻る",
+  "Home (again: back to the terminal)": "ホーム (もう一度: ターミナルに戻る)",
+  "Home screens": "ホーム画面"
 }

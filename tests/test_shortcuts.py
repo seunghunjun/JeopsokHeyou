@@ -42,6 +42,8 @@ for mac in (False, True):
             [f"F{n}" for n in range(1, 13)] + (["Ctrl+/"] if not mac else [])
     taken = [k for k in shell if k in seen]
     check(f"{system}: shell keys stay with the server", not taken, taken)
+    reserved = [k for k in shortcuts.RESERVED["mac" if mac else "win"] if k in seen]
+    check(f"{system}: no key the system or the terminal already uses", not reserved, reserved)
 shortcuts.IS_MAC = False
 
 win = {sid: shortcuts.KEYS[sid][0] for sid in shortcuts.KEYS}

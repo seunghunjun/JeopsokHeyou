@@ -831,11 +831,9 @@ class HostsPage(QWidget):
         self._apply_tree_visibility()
 
     def _apply_tree_visibility(self):
-        shown = bool(self.main.settings.get("show_host_tree", True))
-        self.tree_box.setVisible(shown)
-        self.tree_strip.setVisible(not shown)
-        if shown:
-            QTimer.singleShot(0, self._restore_tree_width)
+        # the session list on the left of the window is the host list now (the same everywhere): this one stays hidden
+        self.tree_box.setVisible(False)
+        self.tree_strip.setVisible(False)
 
     def _tree_items(self):
         out, stack = [], [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount())]
@@ -1607,23 +1605,35 @@ class HomeTab(QWidget):
         super().__init__()
         self.main = main
         self.setObjectName("Home")
-        lay = QHBoxLayout(self)
+        lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        # the pages as one row on top (the session list stays on the left, as next to the terminals)
         nav = QFrame()
         nav.setObjectName("NavBar")
-        nav.setFixedWidth(210)
-        nl = QVBoxLayout(nav)
-        nl.setContentsMargins(10, 14, 10, 10)
+        nl = QHBoxLayout(nav)
+        nl.setContentsMargins(10, 6, 10, 6)
         nl.setSpacing(6)
         self.nav = QListWidget()
         self.nav.setObjectName("Nav")
-        self.nav.setIconSize(QSize(18, 18))
+        self.nav.setIconSize(QSize(16, 16))
+        self.nav.setFlow(QListWidget.Flow.LeftToRight)
+        self.nav.setWrapping(False)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         for key, label, icon in PAGES:
             it = QListWidgetItem(icons.line_selectable(icon, theme.current().icon, theme.current().accent_text), tr(label))
             it.setData(Qt.ItemDataRole.UserRole, key)
             self.nav.addItem(it)
+        self.nav.setFixedHeight(self.nav.sizeHintForRow(0) + 6)
         nl.addWidget(self.nav, 1)
+        # back to the terminal the user came from (shown when there is one)
+        self.back_btn = QPushButton()
+        self.back_btn.setObjectName("NavButton")
+        self.back_btn.clicked.connect(lambda: self.main.back_to_terminal())
+        self.back_btn.hide()
+        nl.addWidget(self.back_btn)
         settings = QPushButton(icons.line("gear"), tr("Settings"))
         settings.setObjectName("NavButton")
         settings.clicked.connect(self.main.open_settings)
@@ -1659,6 +1669,26 @@ class HomeTab(QWidget):
         self.stack.setCurrentWidget(page)
         if hasattr(page, "refresh"):
             page.refresh()
+        self.main.home_page_changed(key)
+
+    def current_key(self) -> str:
+        row = self.nav.currentRow()
+        return PAGES[row][0] if 0 <= row < len(PAGES) else "start"
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.update_back()
+
+    def update_back(self) -> None:
+        """"← <terminal>": back to the terminal tab the user came from."""
+        tab = self.main.last_terminal()
+        if tab is None:
+            self.back_btn.hide()
+            return
+        tabs = self.main.tab_widget_of(tab)
+        name = tabs.tabText(tabs.indexOf(tab)) if tabs is not None else ""
+        self.back_btn.setText("← " + tr("Back to {name}", name=name))
+        self.back_btn.show()
 
     def show_page(self, key: str):
         keys = [k for k, _l, _i in PAGES]

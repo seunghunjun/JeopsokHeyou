@@ -38,6 +38,15 @@ LINE = {
     "focus": '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',          # corners out: focus mode
     "unfocus": '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',        # corners in: leave it
     "sidebar": '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 4.5v15"/>',
+    # folding the session list (a side panel with rows) vs. the explorer (a folder): not the same button
+    # (the same panel frame: what is inside its left part tells which one)
+    "fold_sessions": '<rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M12 4.5v15"/>'
+                     '<path d="M5 8.5h4M5 12h4M5 15.5h4"/>',
+    "fold_files": '<rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M12 4.5v15"/>'
+                  '<path d="M4.8 9.2h2.1l1 1.1h2.3v5.4H4.8z"/>',
+    # the management screens (Start, Hosts, Keychain, …): a grid, not a house
+    "screens": '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/>'
+               '<rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "link": '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     "server": '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>',

@@ -155,7 +155,20 @@ check("clicking another connection goes to it", wait(lambda: w.tabs.currentWidge
       and wait(lambda: chips(t1) == [names()], 3), lambda: chips(t1))
 check("a Home button comes first", home_chip(t1) is not None
       and t1.panes[0].frame.bar.chips_lay.itemAt(0).widget() is home_chip(t1))
+bar0 = t1.panes[0].frame.bar
+check("... one button, ⌂▾ (no second Home button, no arrow drawn over the icon)", home_chip(t1).menu() is None
+      and bar0.home_arrow is home_chip(t1) and home_chip(t1).text() == "▾"
+      and sum(1 for i in range(bar0.chips_lay.count()) if not bar0.chips_lay.itemAt(i).widget().isCheckable()) == 1)
+opened = []
+real_exec = w.home_menu.exec
+w.home_menu.exec = lambda *a: opened.append(a)
 home_chip(t1).click()
+w.home_menu.exec = real_exec
+check("... which lists the Home screens", len(opened) == 1)
+from jeopsokheyou import detach  # noqa: E402
+check("in focus mode the title bars are taller (room for the chips)",
+      all(p.frame.bar.height() == detach.BAR_HEIGHT_FOCUS for p in t1.panes) and detach.CHIP_HEIGHT >= 22)
+w.home_actions["start"].trigger()             # picked in that list: the start page
 check("... it opens Home, where the menus and tabs show again", wait(lambda: w.tabs.currentWidget() is w.home, 3)
       and not w.menuBar().isHidden() and not w.tabs.tabBar().isHidden() and w.focus_mode)
 check("... focus mode rests on Home: menu item unchecked and greyed, the button too",
@@ -165,6 +178,8 @@ check("back on a terminal: focus mode again", wait(lambda: w.menuBar().isHidden(
       and w.focus_act.isChecked() and w.focus_act.isEnabled())
 w.toggle_focus_mode(False)
 check("leaving focus mode: no connections on the title bars", wait(lambda: not chips(t1) and not chips(t2), 3))
+check("... and the title bars are their usual height again",
+      all(p.frame.bar.height() == detach.BAR_HEIGHT for p in t1.panes + t2.panes))
 w.settings["confirm_quit"] = False
 w.close()
 print("DONE")
