@@ -60,7 +60,7 @@ check("drop on group -> into group", tree.target_group(g_item, Pos.OnItem) == "P
 check("drop between groups -> no group", tree.target_group(g_item, Pos.AboveItem) == "")
 check("next to a session in a group -> that group", tree.target_group(b_item, Pos.BelowItem) == "Production")
 check("empty area -> no group", tree.target_group(None, Pos.OnViewport) == "")
-check("group items not draggable", not (g_item.flags() & g_item.flags().ItemIsDragEnabled))
+check("groups can be dragged too (with everything in them)", bool(g_item.flags() & g_item.flags().ItemIsDragEnabled))
 
 # 4) Drop signal -> store updated + redrawn
 tree.sessions_dropped.emit([ida, idc], "Production")

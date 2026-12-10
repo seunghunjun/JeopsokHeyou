@@ -307,6 +307,8 @@ QToolButton#FocusChip {{ padding: 0px 7px; border-radius: 4px; color: {t.muted};
 QToolButton#FocusChip:hover {{ color: {t.text}; }}
 QToolButton#FocusChip:checked {{ background: {t.accent}; color: {t.accent_text}; }}
 QToolButton#FocusChip::menu-indicator {{ image: none; width: 0px; }}
+QToolButton#HomeTabMenu {{ padding: 0px 3px; color: {t.muted}; }}
+
 QLabel#PaneTitle {{ color: {t.muted}; }}
 QLabel#PaneTitle[active="true"] {{ color: {t.text}; }}
 QLabel#PaneGrip {{ color: {t.faint}; }}
@@ -325,9 +327,9 @@ QLabel#Title {{ font-size: 22px; font-weight: 600; }}
 QLabel#Section {{ color: {t.faint}; font-size: 11px; font-weight: 600; }}
 
 /* home tab (menu + pages) */
-#NavBar {{ background: {t.sidebar}; border-right: 1px solid {t.sep}; }}
+#NavBar {{ background: {t.sidebar}; border-bottom: 1px solid {t.sep}; }}
 QListWidget#Nav {{ background: transparent; border: none; }}
-QListWidget#Nav::item {{ padding: 8px 10px; margin: 1px 0; border-radius: 8px; color: {t.text}; }}
+QListWidget#Nav::item {{ padding: 5px 12px; margin: 0 2px; border-radius: 7px; color: {t.text}; }}
 QListWidget#Nav::item:hover {{ background: {t.hover}; }}
 QListWidget#Nav::item:selected {{ background: {t.accent}; color: {t.accent_text}; }}
 QPushButton#NavButton {{ text-align: left; background: transparent; border: none; padding: 8px 10px; border-radius: 8px; }}

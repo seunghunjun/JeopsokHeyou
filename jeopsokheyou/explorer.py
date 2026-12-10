@@ -1094,7 +1094,7 @@ class SftpExplorer(QWidget):
         self.follow_chk.setToolTip(tr("Sync location — cd in the terminal moves the explorer, and changing folders in the explorer moves the terminal (bash/zsh)\n"
                                       "The terminal is left alone while a command is running or you are typing"))
         from . import shortcuts
-        self.fold_btn = btn("sidebar", tr("Hide explorer") + f" ({shortcuts.text('explorer', first_only=True)})",
+        self.fold_btn = btn("fold_files", tr("Hide explorer") + f" ({shortcuts.text('explorer', first_only=True)})",
                             self.hide_requested.emit)
         tl.addLayout(bar)
         self.path_edit = PathBar()

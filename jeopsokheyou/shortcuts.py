@@ -27,6 +27,9 @@ KEYS: dict[str, tuple[list[str], list[str]]] = {
     "snippets": (["Ctrl+Shift+P"], ["Ctrl+Shift+P"]),
     "find": (["Ctrl+Shift+F", "Ctrl+Shift+G"], ["Ctrl+F"]),
     "home": (["Ctrl+Shift+H"], ["Ctrl+Shift+H"]),
+    "hosts": (["Ctrl+Shift+J"], ["Ctrl+Shift+J"]),
+    "keychain": (["Ctrl+Shift+K"], ["Ctrl+Shift+K"]),
+    "history": (["Ctrl+Shift+Y"], ["Ctrl+Y"]),                  # ⌘⇧Y is a macOS service (new sticky note)
     "explorer": (["Ctrl+Shift+B"], ["Ctrl+Shift+B"]),
     "sessions_panel": (["Ctrl+Shift+S"], ["Ctrl+Shift+S"]),
     "focus_mode": (["Ctrl+Shift+M"], ["Ctrl+Shift+M"]),   # F11 belongs to programs on the server
@@ -49,11 +52,23 @@ SECTIONS = [
                               ("Previous tab", "prev_tab"), ("Go to tab 1–9 (9 = last)", "tab_1")]),
     ("Terminal", [("Find in the terminal", "find"), ("Snippets", "snippets"),
                   ("Larger text", "zoom_in"), ("Smaller text", "zoom_out")]),
-    ("View and tools", [("Home", "home"), ("Show/hide SFTP explorer", "explorer"),
+    ("View and tools", [("Home (again: back to the terminal)", "home"), ("Hosts", "hosts"), ("Keychain", "keychain"),
+                        ("History", "history"), ("Show/hide SFTP explorer", "explorer"),
                         ("Session list panel", "sessions_panel"),
                         ("Focus mode (menus and tabs hidden)", "focus_mode"), ("Port forwarding", "port_forwarding"),
                         ("Settings", "settings"), ("Keyboard shortcuts", "shortcuts")]),
 ]
+
+# Keys the system or the terminal already use (never taken by a shortcut above; checked by the tests), as Qt writes
+# them: on macOS Qt's "Ctrl" is Command and "Meta" is Control
+RESERVED = {
+    "win": ["Ctrl+Shift+C", "Ctrl+Shift+V", "Ctrl+Insert", "Shift+Insert",      # copy / paste in the terminal
+            "Ctrl+Shift+Esc", "Ctrl+Alt+Del", "Alt+F4", "Alt+Tab",              # Windows itself
+            "Ctrl+Shift+A"],                                                    # select all (Windows Terminal habit)
+    "mac": ["Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+A", "Ctrl+Q", "Ctrl+H", "Ctrl+M", "Ctrl+Alt+H", "Ctrl+Tab",
+            "Ctrl+Space", "Ctrl+Shift+Q", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5", "Ctrl+Shift+Y",
+            "Ctrl+Shift+/", "Ctrl+Alt+Esc"],                                     # ⌘⇧Y: a service, ⌘⇧/: Help
+}
 
 # Handled by the terminal itself: (label, Windows, macOS)
 TERMINAL_KEYS = [

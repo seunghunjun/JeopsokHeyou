@@ -47,6 +47,7 @@ def accept_channels(t):
     while t.is_active():
         ch = t.accept(1)
         if ch is None: continue
+        _log(f"channel {ch.get_name()}")
         dest = PENDING.pop(ch.get_id(), None)
         if dest is None: continue          # session channels are handled by the shell handler
         try: c = socket.create_connection(dest, timeout=5)
@@ -119,6 +120,7 @@ class S(SFTPServerInterface):
 def serve(sock, key):
     while True:
         c, _ = sock.accept()
+        _log("ssh connection")
         t = paramiko.Transport(c); t.add_server_key(key)
         t.set_subsystem_handler("sftp", SFTPServer, S)
         srv = Srv(); srv.transport = t; srv.listeners = {}

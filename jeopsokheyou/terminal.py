@@ -1116,6 +1116,16 @@ class TerminalWidget(QWidget):
             return
         notches = max(1, abs(dy) // 120)
         if self.screen.alt is not None:
+            # the program (vi, less, ...) moves its own text: a selection would stay where it was on the screen while
+            # the text under it moves. Let it go (copied first when the mouse is still held, as on release).
+            if self.sel_anchor is not None:
+                if self._selecting:
+                    t = self.selected_text()
+                    if t:
+                        QGuiApplication.clipboard().setText(t)
+                self._selecting = False
+                self.sel_anchor = self.sel_end = None
+                self.update()
             app = MODE_DECCKM in self.screen.mode
             seq = ("\x1bO" if app else "\x1b[") + ("A" if dy > 0 else "B")
             self.send_text(seq * (3 * notches))

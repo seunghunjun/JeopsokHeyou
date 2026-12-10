@@ -52,7 +52,7 @@ def explorer_strip(on_click) -> QWidget:
     lay = QVBoxLayout(strip)
     lay.setContentsMargins(4, 8, 4, 8)
     b = QToolButton()
-    icons.bind(b, "sidebar")                    # the same button as the folded session list
+    icons.bind(b, "fold_files")                 # the explorer's own fold button (not the session list's)
     b.setToolTip(tr("Show explorer"))
     b.clicked.connect(on_click)
     lay.addWidget(b)
@@ -374,6 +374,9 @@ class PaneWindow(QWidget):
 
 
 # ---------------------------------------------------------------- pane title bar
+BAR_HEIGHT, BAR_HEIGHT_FOCUS, CHIP_HEIGHT = 22, 26, 22   # a terminal's title bar; taller in focus mode (its chips)
+
+
 class PaneBar(QFrame):
     """Thin bar on top of each terminal: drag it to move the pane, double-click to fill the tab with it."""
 
@@ -381,7 +384,8 @@ class PaneBar(QFrame):
         super().__init__()
         self.pane = pane
         self.setObjectName("PaneBar")
-        self.setFixedHeight(22)
+        self.setFixedHeight(BAR_HEIGHT)
+        self.home_arrow = None
         self.setToolTip(tr("Drag to move this terminal: onto another terminal to dock it, "
                            "or outside the window to open it in its own window. Double-click to fill the tab."))
         lay = QHBoxLayout(self)
@@ -459,14 +463,19 @@ class PaneBar(QFrame):
         for name, current, pick, *icon in items:
             b = QToolButton()
             b.setObjectName("FocusChip")
-            if icon:                         # Home: its icon only (always shown)
+            menu = icon[1] if len(icon) > 1 else None
+            if icon:                         # "⊞▾", always shown: it lists the management screens (Start, Hosts, …)
                 icons.bind(b, icon[0])
-                b.setIconSize(QSize(13, 13))
+                b.setIconSize(QSize(14, 14))
+                if menu is not None:
+                    b.setText("▾")
+                    b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                    self.home_arrow = b
             else:
                 b.setText(name)
                 b.setCheckable(True)
                 b.setChecked(current)
-            b.setFixedHeight(18)
+            b.setFixedHeight(CHIP_HEIGHT)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.setToolTip(name)
             width = b.sizeHint().width() + 2
@@ -476,13 +485,17 @@ class PaneBar(QFrame):
                 extra.append((name, pick))
                 continue
             used += width
-            b.clicked.connect(lambda _c=False, b=b, pick=pick: (b.setChecked(b.isCheckable()), pick()))
+            if menu is not None:             # opened by hand (a menu set on the button would draw a second arrow)
+                b.setToolTip(tr("Home screens"))
+                b.clicked.connect(lambda _c=False, b=b, m=menu: m.exec(b.mapToGlobal(b.rect().bottomLeft())))
+            else:
+                b.clicked.connect(lambda _c=False, b=b, pick=pick: (b.setChecked(b.isCheckable()), pick()))
             self.chips_lay.addWidget(b)
         if extra:
             more = QToolButton()
             more.setObjectName("FocusChip")
             more.setText(f"+{len(extra)}")
-            more.setFixedHeight(18)
+            more.setFixedHeight(CHIP_HEIGHT)
             more.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             more.setToolTip(tr("Other connections"))
             more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

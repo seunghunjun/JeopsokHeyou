@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QDockWidget, QFontDialog, QFrame, QHBoxLayout, QLabel, QInputDialog, QLineEdit,
                                QToolTip,
@@ -798,6 +798,7 @@ class SessionTab(QWidget):
             p.close_btn.setVisible(True)
             p.frame.bar.set_active(p is self.active)
             p.frame.bar.focus_btn.setVisible(self.main.focus_mode)    # a terminal added in focus mode too
+            p.frame.bar.setFixedHeight(detach.BAR_HEIGHT_FOCUS if self.main.focus_mode else detach.BAR_HEIGHT)
         self.main.refresh_focus_chips()          # the top-left terminal may have changed
 
     def _pane_closed(self, pane: TerminalPane):
@@ -1065,17 +1066,20 @@ THEME_CHOICES = (("light", "Light (default)"), ("dark", "Dark"), ("system", "Fol
 
 
 class SessionTree(QTreeWidget):
-    """Session list. Drag sessions into/out of groups (the actual move is redrawn from the store)."""
+    """Session list (on Home and next to the terminals). Drag hosts and groups onto a group, or onto empty space for
+    the top level; they can also go onto a group card on the Hosts screen (the move is redrawn from the store)."""
     sessions_dropped = Signal(list, str)   # session ids, target group ("" = no group)
 
     def __init__(self):
         super().__init__()
+        self.main = None                   # the main window (set by it): the Hosts screen moves what is dropped
+        self._drop_rect = None
         self.setHeaderHidden(True)
         self.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
-        self.setDropIndicatorShown(True)
-        self.setDragDropMode(QTreeWidget.DragDropMode.InternalMove)
+        self.setDropIndicatorShown(False)
+        self.setDragDropMode(QTreeWidget.DragDropMode.DragDrop)
 
     press_on_arrow = False
 
@@ -1100,26 +1104,91 @@ class SessionTree(QTreeWidget):
         parent = item.parent()                           # next to a session -> that session's group
         return parent.data(0, GROUP_ROLE) if parent is not None else ""
 
+    def _hosts_page(self):
+        home = getattr(self.main, "home", None)
+        return home.hosts if home is not None else None
+
+    def startDrag(self, _actions):
+        hosts, groups = [], []
+        for it in self.selectedItems():
+            g = it.data(0, GROUP_ROLE)
+            if g is not None:
+                if g != LOCAL_GROUP:
+                    groups.append(g)
+            elif it.data(0, Qt.ItemDataRole.UserRole):
+                hosts.append(it.data(0, Qt.ItemDataRole.UserRole))
+        page = self._hosts_page()
+        if page is not None:
+            page.start_drag(hosts, groups, self)
+
+    def drop_target(self, pos):
+        """(row to mark, group) for a drop at ``pos``: a group, the group of a host, or the top level; None = no."""
+        it = self.itemAt(pos)
+        if it is None:
+            return None, ""                              # empty space: top level
+        if it.data(0, LOCAL_ROLE) or it.data(0, GROUP_ROLE) == LOCAL_GROUP:
+            return it, None                              # servers don't go into "This computer"
+        g = it.data(0, GROUP_ROLE)
+        if g is not None:
+            return it, g
+        parent = it.parent()                             # onto a host: that host's group
+        return parent, (parent.data(0, GROUP_ROLE) if parent is not None else "")
+
+    def _payload(self, e):
+        from .home import read_payload
+        return read_payload(e.mimeData())
+
+    def _show(self, item, ok: bool):
+        rect = None
+        if ok:
+            rect = self.viewport().rect().adjusted(2, 2, -2, -2) if item is None else \
+                self.visualItemRect(item).adjusted(1, 0, -1, 0)
+        if rect != self._drop_rect:
+            self._drop_rect = rect
+            self.viewport().update()
+
     def dragEnterEvent(self, e):
-        if e.source() is self:
-            super().dragEnterEvent(e)
+        if self._payload(e) is not None:
+            e.setDropAction(Qt.DropAction.MoveAction)
+            e.accept()
         else:
             e.ignore()
 
+    def dragMoveEvent(self, e):
+        item, group = self.drop_target(e.position().toPoint())
+        page = self._hosts_page()
+        ok = group is not None and page is not None and page.can_drop(self._payload(e), group)
+        self._show(item, ok)
+        if ok:
+            e.setDropAction(Qt.DropAction.MoveAction)
+            e.accept()
+        else:
+            e.ignore()
+
+    def dragLeaveEvent(self, e):
+        self._show(None, False)
+        super().dragLeaveEvent(e)
+
     def dropEvent(self, e):
-        if e.source() is not self:
+        item, group = self.drop_target(e.position().toPoint())
+        payload = self._payload(e)
+        page = self._hosts_page()
+        self._show(None, False)
+        if group is not None and page is not None and page.can_drop(payload, group):
+            e.setDropAction(Qt.DropAction.MoveAction)
+            e.accept()                                   # the store moves them; the list is redrawn
+            page.drop(payload, group)
+        else:
             e.ignore()
-            return
-        group = self.target_group(self.itemAt(e.position().toPoint()), self.dropIndicatorPosition())
-        if group == LOCAL_GROUP:                         # servers don't go into "This computer"
-            e.ignore()
-            return
-        ids = self.selected_session_ids()
-        # Don't let the tree move items itself; update the store, then redraw
-        e.setDropAction(Qt.DropAction.IgnoreAction)
-        e.accept()
-        if ids:
-            self.sessions_dropped.emit(ids, group)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self._drop_rect is not None:
+            p = QPainter(self.viewport())
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(QColor(theme.current().accent), 2))
+            p.drawRoundedRect(QRectF(self._drop_rect), 6, 6)
+            p.end()
 
 
 class MainWindow(QMainWindow):
@@ -1157,8 +1226,18 @@ class MainWindow(QMainWindow):
         # Home tab (menu: Start page, Hosts, Keychain, Port Forwarding, …) — always the first tab
         self.home = HomeTab(self)
         self.tabs.insertTab(0, self.home, icons.line("home"), tr("Home"))
-        self.tabs.tabBar().setTabButton(0, self.tabs.tabBar().ButtonPosition.RightSide, None)
+        home_btn = QToolButton()
+        home_btn.setObjectName("HomeTabMenu")
+        home_btn.setText("▾")
+        home_btn.setAutoRaise(True)
+        home_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        home_btn.setToolTip(tr("Home screens"))
+        # the menu is opened by hand (a menu set on the button would draw a second arrow next to "▾")
+        home_btn.clicked.connect(lambda: self.home_menu.exec(home_btn.mapToGlobal(home_btn.rect().bottomLeft())))
+        self.home_tab_menu_btn = home_btn
+        self.tabs.tabBar().setTabButton(0, self.tabs.tabBar().ButtonPosition.RightSide, home_btn)
         self.tabs.setCurrentIndex(0)
+        self.home_page_changed(self.home.current_key())
         self.last_session_tab: SessionTab | None = None
         self.tabs.currentChanged.connect(self._on_tab_changed)
         # Session list on the left: shown with terminal tabs (Home has its own menu)
@@ -1191,6 +1270,7 @@ class MainWindow(QMainWindow):
         self.filter.textChanged.connect(self.reload_sessions)
         self.filter.returnPressed.connect(self._connect_first_visible)
         self.session_tree = SessionTree()
+        self.session_tree.main = self
         from .home import prepare_edit_column
         prepare_edit_column(self.session_tree)
         self.session_tree.itemDoubleClicked.connect(self._on_session_double)
@@ -1200,6 +1280,7 @@ class MainWindow(QMainWindow):
         self.session_tree.setIndentation(16)
         self.session_tree.setExpandsOnDoubleClick(False)
         self.session_tree.itemClicked.connect(self._toggle_group)   # Clicking a group name collapses/expands it, like Finder
+        self.session_tree.itemClicked.connect(self._session_clicked_on_home)
         self.session_tree.itemCollapsed.connect(lambda it: self._collapsed.add(it.data(0, GROUP_ROLE) or ""))
         self.session_tree.itemExpanded.connect(lambda it: self._collapsed.discard(it.data(0, GROUP_ROLE) or ""))
         self._collapsed: set[str] = set()
@@ -1218,7 +1299,7 @@ class MainWindow(QMainWindow):
         top.setSpacing(4)
         top.addWidget(self.filter, 1)
         self.sessions_collapse_btn = QToolButton()
-        icons.bind(self.sessions_collapse_btn, "sidebar")
+        icons.bind(self.sessions_collapse_btn, "fold_sessions")
         self.sessions_collapse_btn.setToolTip(tr("Hide session list (Ctrl+Shift+S)"))
         self.sessions_collapse_btn.clicked.connect(self.toggle_sessions_panel)
         top.addWidget(self.sessions_collapse_btn)
@@ -1232,7 +1313,7 @@ class MainWindow(QMainWindow):
         sl = QVBoxLayout(strip)
         sl.setContentsMargins(4, 10, 4, 8)
         self.sessions_expand_btn = QToolButton()
-        icons.bind(self.sessions_expand_btn, "sidebar")
+        icons.bind(self.sessions_expand_btn, "fold_sessions")
         self.sessions_expand_btn.setToolTip(tr("Show session list (Ctrl+Shift+S)"))
         self.sessions_expand_btn.clicked.connect(self.toggle_sessions_panel)
         sl.addWidget(self.sessions_expand_btn)
@@ -1243,6 +1324,8 @@ class MainWindow(QMainWindow):
         self.sessions_stack.addWidget(w)
         self.sessions_stack.addWidget(strip)
         dock.setWidget(self.sessions_stack)
+        self._sessions_resizing = False
+        w.installEventFilter(self)              # its width (dragged by the user) is remembered
         dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock)
         self.resizeDocks([dock], [240], Qt.Orientation.Horizontal)
@@ -1380,7 +1463,11 @@ class MainWindow(QMainWindow):
         self._act(m, tr("Paste") + f"  ({shortcuts.terminal_text(*paste_keys[1:])})", lambda: None)
 
         m = mb.addMenu(tr("&View"))
-        self._act(m, tr("Home"), lambda: self.show_home(), "home")
+        self._act(m, tr("Home"), lambda: self.toggle_home(), "home")
+        self._build_home_actions()
+        home_menu = m.addMenu(icons.line("home"), tr("Home screens"))
+        for a in self.home_actions.values():
+            home_menu.addAction(a)
         self.explorer_act = self._act(m, tr("Show/hide SFTP explorer"), self.toggle_explorer, "explorer")
         self.sessions_act = QAction(tr("Session list panel"), self)
         self.sessions_act.setCheckable(True)
@@ -1425,10 +1512,8 @@ class MainWindow(QMainWindow):
         self._sync_appearance_menu()
 
         m = mb.addMenu(tr("T&ools"))
-        self._act(m, tr("Port forwarding…"), self.show_tunnels, "port_forwarding")
-        self._act(m, tr("Keychain"), lambda: self.show_home("keychain"))
-        self._act(m, tr("Known Hosts"), lambda: self.show_home("known_hosts"))
-        self._act(m, tr("History"), lambda: self.show_home("history"))
+        for key in ("forwarding", "keychain", "known_hosts", "history"):    # the same actions (one key each)
+            m.addAction(self.home_actions[key])
 
         m = mb.addMenu(tr("&Help"))
         self._act(m, tr("Keyboard shortcuts"), self.show_shortcuts, "shortcuts")
@@ -1541,6 +1626,9 @@ class MainWindow(QMainWindow):
     _ACTIVITY_EVENTS = None
 
     def eventFilter(self, obj, e):
+        if e.type() == QEvent.Type.Resize and obj is getattr(self, "sessions_full", None) and obj.isVisible() \
+                and bool(self.settings.get("show_sessions", True)) and obj.width() >= 200:
+            self.settings["sessions_width"] = obj.width()      # dragged by the user: kept for next time
         if MainWindow._ACTIVITY_EVENTS is None:
             T = QEvent.Type
             MainWindow._ACTIVITY_EVENTS = {T.KeyPress, T.MouseButtonPress, T.Wheel, T.InputMethod}
@@ -1579,6 +1667,75 @@ class MainWindow(QMainWindow):
     def open_vault_settings(self):
         vaultui.VaultDialog(self.store, self.settings, self).exec()
 
+    # ------------------------------------------------------------ Home screens (views only: no connection is touched)
+    HOME_KEYS = {"hosts": "hosts", "keychain": "keychain", "forwarding": "port_forwarding", "history": "history"}
+
+    def _build_home_actions(self) -> None:
+        from .home import PAGES
+        self.home_group = QActionGroup(self)
+        self.home_group.setExclusive(True)
+        self.home_actions: dict[str, QAction] = {}
+        for key, label, icon in PAGES:
+            a = QAction(icons.line(icon), tr(label), self)
+            a.setCheckable(True)
+            sid = self.HOME_KEYS.get(key)
+            if sid:
+                a.setShortcuts(shortcuts.keys(sid))
+                a.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+            a.triggered.connect(lambda _c=False, key=key: self.goto_home_page(key, toggle=True))
+            self.home_group.addAction(a)
+            self.home_actions[key] = a
+        self.home_menu = QMenu(self)
+        for a in self.home_actions.values():
+            self.home_menu.addAction(a)
+
+    def home_page_changed(self, key: str) -> None:
+        """Home shows another screen: mark it in every menu (● in the Home tab's ▾) and name the Home tab after it."""
+        if not hasattr(self, "home_actions"):
+            return
+        a = self.home_actions.get(key)
+        if a is not None and not a.isChecked():
+            a.setChecked(True)
+        if hasattr(self, "home"):
+            idx = self.tabs.indexOf(self.home)
+            if idx >= 0:
+                self.tabs.setTabText(idx, tr("Home") if key == "start" else a.text())
+
+    def goto_home_page(self, key: str, toggle: bool = False) -> None:
+        """Show a Home screen. With ``toggle`` (its key or menu item again while it is shown): back to the terminal."""
+        if toggle and self.tabs.currentWidget() is self.home and self.home.current_key() == key \
+                and QApplication.activeWindow() in (self, None) and self.last_terminal() is not None:
+            self.back_to_terminal()
+            return
+        self.show_home(key)
+        self.home_page_changed(key)       # also when it was already that screen (the mark stays right)
+
+    def toggle_home(self) -> None:
+        """Home key: to Home (the screen it showed last), or back to the terminal when Home is shown."""
+        if self.tabs.currentWidget() is self.home and QApplication.activeWindow() in (self, None) \
+                and self.last_terminal() is not None:
+            self.back_to_terminal()
+        else:
+            self.show_home(page="")
+
+    def last_terminal(self):
+        """The terminal tab the user was on last (still open), else any terminal tab."""
+        t = self.last_session_tab
+        if t is not None and self.tab_widget_of(t) is not None:
+            return t
+        return next(iter(self.session_tabs()), None)
+
+    def back_to_terminal(self) -> None:
+        t = self.last_terminal()
+        if t is None:
+            return
+        tabs = self.tab_widget_of(t)
+        if tabs is not self.tabs:
+            tabs.window().raise_()
+            tabs.window().activateWindow()
+        tabs.setCurrentWidget(t)
+        t.setFocus()
+
     def _act(self, menu: QMenu, text, slot, shortcut=None):
         a = QAction(text, self)
         a.triggered.connect(slot)
@@ -1612,8 +1769,8 @@ class MainWindow(QMainWindow):
             g.setFont(0, section_font)
             g.setForeground(0, QColor(t.faint))
             g.setData(0, GROUP_ROLE, name)
-            # Groups: sessions can be dropped in, but the group itself can't be dragged
-            g.setFlags(Flag.ItemIsEnabled | Flag.ItemIsSelectable | Flag.ItemIsDropEnabled)
+            # Groups: sessions and groups can be dropped in, and a group can be dragged with everything in it
+            g.setFlags(Flag.ItemIsEnabled | Flag.ItemIsSelectable | Flag.ItemIsDropEnabled | Flag.ItemIsDragEnabled)
             parent = groups.get(config.group_parent(name))
             if parent is not None:
                 parent.addChild(g)
@@ -1699,6 +1856,18 @@ class MainWindow(QMainWindow):
             return   # A click on the arrow itself is already handled by the tree
         item.setExpanded(not item.isExpanded())
 
+    def _session_clicked_on_home(self, item, _col=0):
+        """On the Hosts screen the session list picks what the cards show (a group) or the host (one click)."""
+        if not hasattr(self, "home") or self.tabs.currentWidget() is not self.home:
+            return
+        group = item.data(0, GROUP_ROLE)
+        sid = item.data(0, Qt.ItemDataRole.UserRole)
+        if group is not None and group != LOCAL_GROUP:
+            self.goto_home_page("hosts")
+            self.home.hosts.open_group(group)
+        elif sid and self.store.get(sid) is not None and self.home.current_key() == "hosts":
+            self.home.hosts._host_clicked(self.store.get(sid))
+
     def _connect_first_visible(self):
         tree = self.session_tree
 
@@ -1756,11 +1925,16 @@ class MainWindow(QMainWindow):
             mv.addSeparator()
             mv.addAction(tr("(No group)"), lambda: self._move_sessions(ids, "")).setEnabled(bool(s.group) or len(ids) > 1)
             mv.addAction(tr("Move to new group…"), lambda: self.add_group(move_ids=ids))
+            m.addAction(tr("New tunnel through this host…"), lambda: self.home.new_tunnel(s.id))
             m.addAction(tr("Delete"), lambda: self._delete_session(s))
             m.addSeparator()
         elif group is not None:
+            m.addAction(tr("Open"), lambda: (self.goto_home_page("hosts"), self.home.hosts.open_group(group)))
             m.addAction(tr("New session in this group…"), lambda: self.new_session(group))
+            m.addAction(tr("New subgroup…"), lambda: self.add_group(parent=group))
             m.addAction(tr("Rename group…"), lambda: self.rename_group(group))
+            from .home import add_color_menu
+            add_color_menu(m, self, group)
             from .home import add_color_menu
             add_color_menu(m, self, group)
             m.addAction(tr("Delete group"), lambda: self.remove_group(group))
@@ -2229,6 +2403,7 @@ class MainWindow(QMainWindow):
                 self.apply_focus_mode(pw)
             for p in tab.panes:
                 p.frame.bar.focus_btn.setVisible(on)
+                p.frame.bar.setFixedHeight(detach.BAR_HEIGHT_FOCUS if on else detach.BAR_HEIGHT)   # room for the chips
         if on:
             key = shortcuts.text("focus_mode", first_only=True)
             w = self.window()
@@ -2295,7 +2470,8 @@ class MainWindow(QMainWindow):
                 at = p.frame.mapTo(cur, QPoint(0, 0))
                 return at.y(), at.x()
             first = min(here, key=corner)
-            items = [(tr("Home"), False, lambda _c=False: self.show_home(page=""), "home")]   # the way to Home
+            items = [(tr("Home screens"), False, lambda _c=False: self.show_home(page=""), "screens",
+                      self.home_menu)]   # the management screens
             for i in range(tabs.count()):
                 w = tabs.widget(i)
                 if isinstance(w, SessionTab):
@@ -2371,7 +2547,7 @@ class MainWindow(QMainWindow):
             self._apply_font()
 
     def show_tunnels(self):
-        self.show_home("forwarding")
+        self.goto_home_page("forwarding")
 
     def show_home(self, page: str = "start"):
         self._bring_forward()
@@ -2388,23 +2564,23 @@ class MainWindow(QMainWindow):
         self._apply_sessions_panel()
 
     def _apply_sessions_panel(self):
-        """Session list next to terminal tabs (full, or collapsed to a slim strip); none on Home."""
-        on_terminal = isinstance(self.tabs.currentWidget(), SessionTab)
+        """The session list on the left, on Home and next to the terminals alike (full, or folded to a slim
+        strip); its width is remembered."""
         expanded = bool(self.settings.get("show_sessions", True))
         dock = self.sessions_dock
-        dock.setVisible(on_terminal)
+        dock.setVisible(True)
         if expanded:
             self.sessions_stack.setCurrentWidget(self.sessions_full)
             self.sessions_stack.setMaximumWidth(16777215)
             self.sessions_stack.setMinimumWidth(200)
-            if on_terminal and dock.width() < 200:
-                self.resizeDocks([dock], [240], Qt.Orientation.Horizontal)
+            width = int(self.settings.get("sessions_width") or self.settings.get("host_tree_width") or 240)
+            if abs(dock.width() - width) > 4 and not self._sessions_resizing:
+                self.resizeDocks([dock], [max(200, min(600, width))], Qt.Orientation.Horizontal)
         else:
             self.sessions_stack.setCurrentWidget(self.sessions_strip)
             self.sessions_stack.setMinimumWidth(0)
             self.sessions_stack.setMaximumWidth(36)
-            if on_terminal:
-                self.resizeDocks([dock], [36], Qt.Orientation.Horizontal)
+            self.resizeDocks([dock], [36], Qt.Orientation.Horizontal)
         if hasattr(self, "sessions_act"):
             self.sessions_act.setChecked(expanded)
 

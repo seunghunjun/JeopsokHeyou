@@ -281,7 +281,6 @@
   "Port forwarding {rule}": "포트 포워딩 {rule}",
   "Port forwarding {rule} failed: {error}": "포트 포워딩 {rule} 실패: {error}",
   "Port forwarding: imported {n} MobaSSHTunnel tunnels (Tools → Port forwarding).": "포트 포워딩: MobaSSHTunnel 터널 {n}개를 가져왔습니다 (도구 → 포트 포워딩).",
-  "Port forwarding…": "포트 포워딩…",
   "PPK keys cannot be read directly.\nConvert it with PuTTYgen → Conversions → Export OpenSSH key.": "PPK 키는 직접 읽을 수 없습니다.\nPuTTYgen → Conversions → Export OpenSSH key 로 변환해 주세요.",
   "Previous match (older) — Enter": "이전 결과(위쪽) — Enter",
   "Previous tab": "이전 탭",
@@ -634,5 +633,8 @@
   "Focus mode — {key} shows the menus and tabs again": "집중 모드 — {key}를 누르면 메뉴와 탭이 다시 나타납니다",
   "Leave focus mode": "집중 모드 끝내기",
   "Other connections": "다른 연결",
-  "Focus mode works on terminals": "집중 모드는 터미널에서 사용할 수 있습니다"
+  "Focus mode works on terminals": "집중 모드는 터미널에서 사용할 수 있습니다",
+  "Back to {name}": "{name}(으)로 돌아가기",
+  "Home (again: back to the terminal)": "홈 (한 번 더: 터미널로 돌아가기)",
+  "Home screens": "홈 화면"
 }

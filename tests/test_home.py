@@ -50,9 +50,10 @@ w.resize(1200, 760)
 w.show()
 wait(lambda: False, 0.2)
 check("version in the window title", w.windowTitle() == f"JeopsokHeyou {__version__}", w.windowTitle())
-check("home is the first tab and cannot be closed", w.tabs.widget(0) is w.home and
-      w.tabs.tabBar().tabButton(0, w.tabs.tabBar().ButtonPosition.RightSide) is None)
-check("no session list panel on Home", not w.sessions_dock.isVisible())
+check("home is the first tab and cannot be closed (its button lists the Home screens)", w.tabs.widget(0) is w.home and
+      w.tabs.tabBar().tabButton(0, w.tabs.tabBar().ButtonPosition.RightSide) is w.home_tab_menu_btn
+      and w.home_tab_menu_btn.menu() is None and w.home_tab_menu_btn.text() == "▾")   # one arrow only
+check("the session list is on Home too (the same list as next to the terminals)", w.sessions_dock.isVisible())
 check("menu pages", [w.home.nav.item(i).data(home.Qt.ItemDataRole.UserRole) for i in range(w.home.nav.count())] ==
       ["start", "hosts", "keychain", "forwarding", "snippets", "known_hosts", "history"])
 check("Home opens on the start page (1.0.x start screen)", w.home.stack.currentWidget() is w.home.start
@@ -149,42 +150,19 @@ wait(lambda: hp.group == "", 2)
 check("All hosts row goes to the top level", hp.group == "" and hp.all_hosts_btn.isChecked()
       and hp.tree.currentItem() is None)
 
-# hide button next to "All hosts" collapses the tree to a strip
-hp.tree_hide_btn.click()
-wait(lambda: not hp.tree_box.isVisible(), 2)
-check("hide button next to All hosts collapses the tree", not hp.tree_box.isVisible() and hp.tree_strip.isVisible()
-      and w.settings["show_host_tree"] is False)
-hp.tree_expand_btn.click()
-check("the strip's button brings the tree back", hp.tree_box.isVisible() and not hp.tree_strip.isVisible())
+# the Hosts screen has no host list of its own: the session list on the left is the one list
+check("the Hosts screen keeps no second host list", not hp.tree_box.isVisible() and not hp.tree_strip.isVisible())
 
-# the host list's right edge can be dragged; the width is remembered
+# the session list's width (dragged by the user) is remembered, on Home and next to the terminals alike
+dock = w.sessions_dock
+w.resizeDocks([dock], [360], home.Qt.Orientation.Horizontal)
 wait(lambda: False, 0.3)
-check("the host list starts at its usual width", abs(hp.tree_box.width() - home.TREE_WIDTH) <= 2, hp.tree_box.width())
-from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QMouseEvent  # noqa: E402
-handle = hp.tree_split.handle(1)
-
-
-def mouse(kind, x, buttons):
-    p = QPointF(x, handle.height() / 2)
-    app.sendEvent(handle, QMouseEvent(kind, p, handle.mapToGlobal(p), Qt.MouseButton.LeftButton, buttons,
-                                      Qt.KeyboardModifier.NoModifier))
-
-
-mouse(QEvent.Type.MouseButtonPress, 2, Qt.MouseButton.LeftButton)
-mouse(QEvent.Type.MouseMove, 122, Qt.MouseButton.LeftButton)
-mouse(QEvent.Type.MouseButtonRelease, 122, Qt.MouseButton.NoButton)
-app.processEvents()
-check("dragging its edge makes it wider", hp.tree_box.width() > home.TREE_WIDTH + 60, hp.tree_box.width())
-check("... and the width is remembered", w.settings.get("host_tree_width") == hp.tree_box.width(),
-      (w.settings.get("host_tree_width"), hp.tree_box.width()))
-w.settings["host_tree_width"] = 300          # as read back from the settings file
-hp.toggle_tree()
-hp.toggle_tree()
-check("the remembered width is used when the list shows", wait(lambda: abs(hp.tree_box.width() - 300) <= 2, 3),
-      hp.tree_box.width())
-hp.tree_split.setSizes([5000, 100])
-check("never wider than the limit", hp.tree_box.width() <= home.TREE_MAX, hp.tree_box.width())
+check("the session list's width is remembered", abs((w.settings.get("sessions_width") or 0) - w.sessions_full.width()) <= 2
+      and w.sessions_full.width() > 300, (w.settings.get("sessions_width"), w.sessions_full.width()))
+w.settings["sessions_width"] = 280               # as read back from the settings file
+w.toggle_sessions_panel()
+w.toggle_sessions_panel()
+check("... and used when the list is shown again", wait(lambda: abs(dock.width() - 280) <= 6, 3), dock.width())
 
 # right-click menu on empty space
 hp.open_group("")
@@ -249,12 +227,14 @@ w.open_session(lab)
 tab = w.current_tab()
 check("connected from Hosts", wait(lambda: tab.state == "connected"), tab.state)
 check("session list panel shown next to the terminal", w.sessions_dock.isVisible())
+dock_x = w.sessions_dock.geometry().x()
 w.show_home()                        # View > Home (the main window's Home tab; no Home button on its toolbar)
 check("Home goes to the start page", w.tabs.currentWidget() is w.home
       and w.home.stack.currentWidget() is w.home.start)
 check("start page lists recent sessions", w.home.start.recent_grid.count() >= 1
       and w.home.start.recent_grid.itemAt(0).widget().text().startswith("lab"))
-check("hidden again on Home", not w.sessions_dock.isVisible())
+check("the same session list stays on Home, in the same place", w.sessions_dock.isVisible()
+      and w.sessions_dock.geometry().x() == dock_x, (w.sessions_dock.geometry().x(), dock_x))
 w.tabs.setCurrentWidget(tab)
 w.sessions_collapse_btn.click()
 check("hide button inside the session list collapses it to a strip", w.sessions_dock.isVisible()
